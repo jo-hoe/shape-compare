@@ -41,14 +41,18 @@ class RankingEngine:
         self._executor = executor
         self._cache = cache
 
-    def rank(self, target: Shape, candidate_paths: list[Path]) -> list[MatchResult]:
+    def rank(
+        self, target: Shape, candidate_paths: list[Path], *, progress: bool = False
+    ) -> list[MatchResult]:
         """Return the top-``k`` matches, best first."""
         if not candidate_paths:
             return []
         target_desc = compute_descriptor(target, self._params)
         cache_dir = self._cache.directory if self._cache is not None else None
 
-        raw = self._executor.map_scores(target_desc, candidate_paths, self._params, cache_dir)
+        raw = self._executor.map_scores(
+            target_desc, candidate_paths, self._params, cache_dir, progress=progress
+        )
         stage1 = self._score_stage1(raw)
         stage1.sort(key=operator.attrgetter("score"), reverse=True)
 

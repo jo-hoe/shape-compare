@@ -10,6 +10,7 @@ identical rankings.
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass
 from multiprocessing import Pool
 from pathlib import Path
@@ -44,14 +45,37 @@ class ParallelExecutor:
         candidate_paths: list[Path],
         params: MatchParams,
         cache_dir: Path | None,
+        *,
+        progress: bool = False,
     ) -> list[MatchResult]:
         """Score every candidate and return results (unordered by caller)."""
         jobs = [_Job(path, target, params, cache_dir) for path in candidate_paths]
         if self._workers == 1:
-            return [_run_job(job) for job in jobs]
+            return list(_serial_map(jobs, progress=progress))
         chunksize = max(1, len(jobs) // (self._workers * 4))
         with Pool(processes=self._workers) as pool:
-            return list(pool.imap_unordered(_run_job, jobs, chunksize=chunksize))
+            it = pool.imap_unordered(_run_job, jobs, chunksize=chunksize)
+            return list(_wrap_progress(it, total=len(jobs), progress=progress))
+
+
+def _serial_map(jobs: list[_Job], *, progress: bool) -> list[MatchResult]:
+    """Run jobs serially, optionally showing a progress bar."""
+    it = (_run_job(job) for job in jobs)
+    return list(_wrap_progress(it, total=len(jobs), progress=progress))
+
+
+def _wrap_progress(
+    it: object, *, total: int, progress: bool
+) -> object:
+    """Wrap an iterator with tqdm if ``progress`` is True and tqdm is available."""
+    if not progress:
+        return it
+    try:
+        from tqdm import tqdm  # type: ignore[import-untyped]
+
+        return tqdm(it, total=total, file=sys.stderr, unit="cand", dynamic_ncols=True)
+    except ImportError:  # pragma: no cover
+        return it
 
 
 def _run_job(job: _Job) -> MatchResult:

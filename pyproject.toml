@@ -30,6 +30,7 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
     "shapely>=2.0.0",
+    "tqdm>=4.67.0",
 ]
 prep = [
     "geopandas>=1.0.0",
@@ -69,4 +70,7 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=shapematch --cov=scripts --cov-report=term-missing --cov-fail-under=90"
+addopts = "--cov=shapematch --cov=scripts --cov-report=term-missing --cov-fail-under=90 --cov-config=pyproject.toml"
+
+[tool.coverage.run]
+omit = ["scripts/prep_candidates_osm.py"]

@@ -57,7 +57,11 @@ def _run(args: argparse.Namespace) -> list[MatchResult]:
         executor=ParallelExecutor(workers=ctx.workers),
         cache=ctx.cache,
     )
-    return engine.rank(load_polygon(ctx.target, ctx.params.svg_samples), ctx.candidates)
+    return engine.rank(
+        load_polygon(ctx.target, ctx.params.svg_samples),
+        ctx.candidates,
+        progress=True,
+    )
 
 
 def _context_from_args(args: argparse.Namespace) -> _RunContext:
