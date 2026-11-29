@@ -4,7 +4,7 @@ Usage::
 
     shape-compare TARGET.json CANDIDATES_DIR [options]
 
-The target and candidates all use the single JSON polygon format. Output is a
+The target and candidates all use the single SVG input format. Output is a
 ranked table by default, or JSON with ``--format json`` / ``--json PATH``.
 """
 
@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .cache import DescriptorCache
-from .config import MatchParams
+from .config import SVG_SAMPLES_PER_SHAPE, MatchParams
 from .engine import RankingEngine
 from .loader import load_polygon
 from .parallel import ParallelExecutor
@@ -57,7 +57,7 @@ def _run(args: argparse.Namespace) -> list[MatchResult]:
         executor=ParallelExecutor(workers=ctx.workers),
         cache=ctx.cache,
     )
-    return engine.rank(load_polygon(ctx.target), ctx.candidates)
+    return engine.rank(load_polygon(ctx.target, ctx.params.svg_samples), ctx.candidates)
 
 
 def _context_from_args(args: argparse.Namespace) -> _RunContext:
@@ -68,9 +68,9 @@ def _context_from_args(args: argparse.Namespace) -> _RunContext:
     candidates_dir = Path(args.candidates)
     if not candidates_dir.is_dir():
         raise FileNotFoundError(f"candidates directory not found: {candidates_dir}")
-    candidates = _discover_candidates(candidates_dir, recursive=args.recursive)
+    candidates = _discover_candidates(candidates_dir, exclude=target, recursive=args.recursive)
     if not candidates:
-        raise ValueError(f"no *.json candidates found in {candidates_dir}")
+        raise ValueError(f"no *.svg candidates found in {candidates_dir}")
     return _RunContext(
         target=target,
         candidates=candidates,
@@ -80,10 +80,13 @@ def _context_from_args(args: argparse.Namespace) -> _RunContext:
     )
 
 
-def _discover_candidates(directory: Path, *, recursive: bool) -> list[Path]:
-    """Return sorted ``*.json`` files under ``directory``."""
-    pattern = "**/*.json" if recursive else "*.json"
-    return sorted(directory.glob(pattern))
+def _discover_candidates(
+    directory: Path, *, exclude: Path | None = None, recursive: bool
+) -> list[Path]:
+    """Return sorted ``*.svg`` files under ``directory``, skipping ``exclude``."""
+    pattern = "**/*.svg" if recursive else "*.svg"
+    resolved = exclude.resolve() if exclude is not None else None
+    return [p for p in sorted(directory.glob(pattern)) if p.resolve() != resolved]
 
 
 def _params_from_args(args: argparse.Namespace) -> MatchParams:
@@ -93,6 +96,7 @@ def _params_from_args(args: argparse.Namespace) -> MatchParams:
         harmonics=args.harmonics,
         n_points=args.points,
         aspect_ratios=_parse_aspect_ratios(args.aspect_ratios),
+        svg_samples=args.svg_samples,
         allow_mirror=args.mirror,
         use_shape_context=args.shape_context,
         sc_rotation_steps=args.sc_steps,
@@ -180,12 +184,18 @@ def _to_table(results: list[MatchResult]) -> str:
 def _build_parser() -> argparse.ArgumentParser:
     """Construct the argument parser."""
     p = argparse.ArgumentParser(prog="shape-compare", description=__doc__)
-    p.add_argument("target", help="target polygon JSON file")
-    p.add_argument("candidates", help="directory of candidate polygon JSON files")
+    p.add_argument("target", help="target SVG file")
+    p.add_argument("candidates", help="directory of candidate SVG files")
     p.add_argument("--mirror", action="store_true", help="allow mirrored matches")
     p.add_argument("--harmonics", type=int, default=20)
     p.add_argument("--points", type=int, default=128)
     p.add_argument("--aspect-ratios", default="0.8,0.9,1.0,1.1,1.25")
+    p.add_argument(
+        "--svg-samples",
+        type=int,
+        default=SVG_SAMPLES_PER_SHAPE,
+        help="points sampled along each SVG shape when flattening curves",
+    )
     p.add_argument("--shape-context", action="store_true", help="enable shape-context re-rank")
     p.add_argument("--sc-steps", type=int, default=36)
     p.add_argument("--stage1-keep", type=int, default=50)

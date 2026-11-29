@@ -93,7 +93,8 @@ class RankingEngine:
     def _load_descriptor(self, path: Path) -> Descriptor:
         """Reload a candidate descriptor (cache-backed when enabled)."""
         if self._cache is None:
-            return compute_descriptor(load_polygon(path), self._params)
+            shape = load_polygon(path, self._params.svg_samples)
+            return compute_descriptor(shape, self._params)
         return self._cache.get_or_compute(path, self._params, load_polygon, compute_descriptor)
 
 

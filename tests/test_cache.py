@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from conftest import circle, write_polygon
+from conftest import circle, write_svg
 from shapematch.cache import DescriptorCache
 from shapematch.config import MatchParams
 from shapematch.descriptors import compute_descriptor
@@ -15,7 +15,7 @@ from shapematch.loader import load_polygon
 
 def test_put_get_roundtrip(tmp_path: Path) -> None:
     params = MatchParams()
-    path = write_polygon(tmp_path / "c.json", circle())
+    path = write_svg(tmp_path / "c.svg", circle())
     desc = compute_descriptor(load_polygon(path), params)
     cache = DescriptorCache(tmp_path / "cache")
 
@@ -30,7 +30,7 @@ def test_put_get_roundtrip(tmp_path: Path) -> None:
 
 
 def test_param_change_invalidates(tmp_path: Path) -> None:
-    path = write_polygon(tmp_path / "c.json", circle())
+    path = write_svg(tmp_path / "c.svg", circle())
     cache = DescriptorCache(tmp_path / "cache")
     params_a = MatchParams(harmonics=10)
     params_b = MatchParams(harmonics=20)
@@ -41,17 +41,17 @@ def test_param_change_invalidates(tmp_path: Path) -> None:
 
 def test_file_change_invalidates(tmp_path: Path) -> None:
     params = MatchParams()
-    path = write_polygon(tmp_path / "c.json", circle(r=1.0))
+    path = write_svg(tmp_path / "c.svg", circle(r=1.0))
     cache = DescriptorCache(tmp_path / "cache")
     cache.put(path, params, compute_descriptor(load_polygon(path), params))
 
-    write_polygon(path, circle(r=2.0, n=150))  # different content -> different hash
+    write_svg(path, circle(r=2.0, n=150))  # different content -> different hash
     assert cache.get(path, params) is None
 
 
 def test_get_or_compute_populates_cache(tmp_path: Path) -> None:
     params = MatchParams()
-    path = write_polygon(tmp_path / "c.json", circle())
+    path = write_svg(tmp_path / "c.svg", circle())
     cache = DescriptorCache(tmp_path / "cache")
 
     first = cache.get_or_compute(path, params, load_polygon, compute_descriptor)

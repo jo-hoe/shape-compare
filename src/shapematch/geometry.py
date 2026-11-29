@@ -15,16 +15,25 @@ from .config import CANVAS_PAD_FRAC, CANVAS_SIZE, MIN_CONTOUR_POINTS
 
 
 def polygon_to_mask(polygon: np.ndarray, canvas_size: int = CANVAS_SIZE) -> np.ndarray:
-    """Rasterize a polygon ring into a filled ``uint8`` silhouette mask.
+    """Rasterize a single polygon ring into a filled ``uint8`` silhouette mask."""
+    return polygons_to_mask([polygon], canvas_size)
 
-    The polygon is translated and uniformly scaled (aspect ratio preserved) to
-    fit a padded square canvas, then filled. Uniform scaling here keeps the
-    rasterization faithful; scale normalization for matching happens later.
+
+def polygons_to_mask(polygons: list[np.ndarray], canvas_size: int = CANVAS_SIZE) -> np.ndarray:
+    """Rasterize one or more polygon rings into a single filled silhouette mask.
+
+    All rings share one bounding box so their relative position and scale are
+    preserved, are translated and uniformly scaled (aspect ratio preserved) to
+    fit a padded square canvas, then filled into the same mask. Uniform scaling
+    keeps the rasterization faithful; scale normalization for matching happens
+    later. Overlapping or disjoint rings merge into one silhouette.
     """
-    pts = _as_xy(polygon)
-    fitted = _fit_to_canvas(pts, canvas_size)
+    rings = [_as_xy(p) for p in polygons]
+    if not rings:
+        raise ValueError("need at least one polygon to rasterize")
+    fitted = _fit_many_to_canvas(rings, canvas_size)
     mask = np.zeros((canvas_size, canvas_size), dtype=np.uint8)
-    cv2.fillPoly(mask, [np.round(fitted).astype(np.int32)], color=255)
+    cv2.fillPoly(mask, [np.round(r).astype(np.int32) for r in fitted], color=255)
     return mask
 
 
@@ -123,12 +132,12 @@ def _as_xy(points: np.ndarray) -> np.ndarray:
     return arr
 
 
-def _fit_to_canvas(points: np.ndarray, canvas_size: int) -> np.ndarray:
-    """Translate+uniformly scale points into a padded square canvas."""
-    lo = points.min(axis=0)
-    span = np.maximum(points.max(axis=0) - lo, 1e-9)
+def _fit_many_to_canvas(rings: list[np.ndarray], canvas_size: int) -> list[np.ndarray]:
+    """Translate+uniformly scale rings into a padded canvas, sharing one bbox."""
+    stacked = np.vstack(rings)
+    lo = stacked.min(axis=0)
+    span = np.maximum(stacked.max(axis=0) - lo, 1e-9)
     usable = canvas_size * (1.0 - 2.0 * CANVAS_PAD_FRAC)
     scale = usable / float(span.max())
     offset = canvas_size * CANVAS_PAD_FRAC
-    fitted: np.ndarray = (points - lo) * scale + offset
-    return fitted
+    return [(ring - lo) * scale + offset for ring in rings]

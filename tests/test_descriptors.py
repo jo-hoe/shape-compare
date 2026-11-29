@@ -11,20 +11,20 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from conftest import circle, rectangle, rotate, scale, stretch, triangle, write_polygon
+from conftest import circle, rectangle, rotate, scale, stretch, triangle, write_svg
 from shapematch.config import MatchParams
 from shapematch.descriptors import compute_descriptor, efd_distance, hu_distance
 from shapematch.loader import load_polygon
 
 
 def _descriptor_from(tmp_path, points, name):  # type: ignore[no-untyped-def]
-    path = write_polygon(tmp_path / f"{name}.json", points)
+    path = write_svg(tmp_path / f"{name}.svg", points)
     return compute_descriptor(load_polygon(path), MatchParams())
 
 
 def test_efd_has_expected_shape(tmp_path) -> None:  # type: ignore[no-untyped-def]
     params = MatchParams(harmonics=15)
-    desc = compute_descriptor(load_polygon(write_polygon(tmp_path / "c.json", circle())), params)
+    desc = compute_descriptor(load_polygon(write_svg(tmp_path / "c.svg", circle())), params)
     assert desc.efd.shape == (len(params.aspect_ratios), 15, 4)
 
 

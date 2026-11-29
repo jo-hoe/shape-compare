@@ -63,6 +63,7 @@ def _run_job(job: _Job) -> MatchResult:
 def _candidate_descriptor(job: _Job) -> Descriptor:
     """Resolve a candidate's descriptor, using the cache when enabled."""
     if job.cache_dir is None:
-        return compute_descriptor(load_polygon(job.candidate_path), job.params)
+        shape = load_polygon(job.candidate_path, job.params.svg_samples)
+        return compute_descriptor(shape, job.params)
     cache = DescriptorCache(job.cache_dir)
     return cache.get_or_compute(job.candidate_path, job.params, load_polygon, compute_descriptor)

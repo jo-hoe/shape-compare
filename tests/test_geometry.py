@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import cv2
 import numpy as np
 import pytest
 
@@ -14,6 +15,7 @@ from shapematch.geometry import (
     mirror_mask,
     pca_normalize,
     polygon_to_mask,
+    polygons_to_mask,
     resample_contour,
 )
 
@@ -22,6 +24,20 @@ def test_polygon_to_mask_is_binary() -> None:
     mask = polygon_to_mask(circle())
     assert set(np.unique(mask)).issubset({0, 255})
     assert mask.max() == 255
+
+
+def test_polygons_to_mask_merges_rings() -> None:
+    left = np.array([[0, 0], [2, 0], [2, 2], [0, 2]], dtype=float)
+    right = left + np.array([3.0, 0.0])  # disjoint from left
+    mask = polygons_to_mask([left, right])
+    # Two disjoint squares -> two separate filled regions in one mask.
+    n_regions, _ = cv2.connectedComponents(mask)
+    assert n_regions - 1 == 2  # minus the background label
+
+
+def test_polygons_to_mask_empty_raises() -> None:
+    with pytest.raises(ValueError, match="at least one polygon"):
+        polygons_to_mask([])
 
 
 def test_mask_to_contour_roundtrip() -> None:

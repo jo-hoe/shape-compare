@@ -36,18 +36,21 @@ repeated queries against the same directory are fast.
 ## Input format
 
 There is exactly **one** input format, used for both the target and every
-candidate: a JSON file holding a single closed polygon (outer ring only, no
-holes).
+candidate: an **SVG file**. Author shapes in any vector editor (Illustrator,
+Inkscape, Figma) and feed the exported `.svg` directly.
 
-```json
-{ "contour": [[x0, y0], [x1, y1], [x2, y2], "..."] }
-```
-
-- At least 3 numeric `[x, y]` pairs.
-- The app does **no** format conversion and accepts no other format — you adapt
-  your data to this contract. It was chosen over SVG because it is already an
-  ordered point list (no curve-flattening or path-selection ambiguity) and is
-  trivial and safe to parse with the standard library (no XML/XXE surface).
+- Every drawable element (`<path>`, `<polygon>`, `<rect>`, `<circle>`, …) is
+  read; `transform` and `viewBox` are resolved, and curves/arcs are flattened to
+  points. If a file contains **multiple shapes**, they are **merged into a single
+  silhouette** (all filled into one mask), and the outer contour of that
+  silhouette is matched.
+- Parsed defensively because input is untrusted: the raw XML is first validated
+  with [`defusedxml`](https://pypi.org/project/defusedxml/), which rejects DTDs,
+  internal/external entities, and external references (XXE, billion-laughs)
+  *before* any geometry parser runs; the file size is capped; geometry is then
+  read with [`svgelements`](https://pypi.org/project/svgelements/).
+- Curve-flattening resolution is controlled by `--svg-samples` (default 400
+  points per shape).
 
 ## Installation
 
@@ -60,7 +63,7 @@ python -m venv .venv
 ```
 
 Core runtime needs only `numpy`, `opencv-python-headless`, `pillow`, `pyefd`,
-and `scipy`.
+`scipy`, `svgelements`, and `defusedxml`.
 
 ### Docker
 
@@ -70,7 +73,7 @@ mounted into the container; nothing is baked into the image.
 ```bash
 docker compose build
 docker compose run --rm shape-compare \
-    data/targets/outline.json data/candidates --top-k 5
+    data/targets/outline.svg data/candidates --top-k 5
 ```
 
 Or with plain Docker:
@@ -78,19 +81,19 @@ Or with plain Docker:
 ```bash
 docker build -t shape-compare .
 docker run --rm -v "$PWD/data:/work/data" shape-compare \
-    data/targets/outline.json data/candidates --top-k 5
+    data/targets/outline.svg data/candidates --top-k 5
 ```
 
 ## Usage
 
 ```bash
-shape-compare TARGET.json CANDIDATES_DIR [options]
+shape-compare TARGET.svg CANDIDATES_DIR [options]
 ```
 
 Example:
 
 ```bash
-shape-compare data/targets/outline.json data/candidates --top-k 5
+shape-compare data/targets/outline.svg data/candidates --top-k 5
 ```
 
 Output is a ranked table by default:
@@ -98,8 +101,8 @@ Output is a ranked table by default:
 ```
 rank  candidate                        score  mir  aspect
 --------------------------------------------------------
-   1  candidate_017.json              0.9641   no    1.10
-   2  candidate_042.json              0.9123   no    1.00
+   1  candidate_017.svg              0.9641   no    1.10
+   2  candidate_042.svg              0.9123   no    1.00
    ...
 ```
 
@@ -111,6 +114,7 @@ rank  candidate                        score  mir  aspect
 | `--harmonics N` | 20 | Number of EFD harmonics. |
 | `--points N` | 128 | Contour resample count. |
 | `--aspect-ratios a,b,c` | `0.8,0.9,1.0,1.1,1.25` | Stretch ratios to enumerate. |
+| `--svg-samples N` | 400 | Points sampled along each SVG shape when flattening curves. |
 | `--shape-context` | off | Enable the Shape Context re-rank. |
 | `--sc-steps N` | 36 | Rotation steps in the SC sweep. |
 | `--stage1-keep N` | 50 | Survivors passed to the SC re-rank. |
@@ -125,13 +129,26 @@ rank  candidate                        score  mir  aspect
 
 Exit codes: `0` success, `1` no results, `2` bad/missing input.
 
-## Producing candidate polygons
+## Producing candidate shapes
 
-The tool does not generate candidates — you supply a directory of JSON polygons
-in the format above. Produce them however suits your domain (export from a
-drawing, trace an image, dump coordinates from a dataset). Each file must contain
-exactly one closed outer ring; drop one file per candidate into a directory and
-point `shape-compare` at it.
+The tool does not generate candidates — you supply a directory of `.svg` files in
+the format above. Produce them however suits your domain (draw in a vector
+editor, trace an image, or script them from a dataset). Drop one file per
+candidate into a directory and point `shape-compare` at it.
+
+A helper script is provided for Natural Earth geographic data:
+
+```bash
+# Install the [prep] extras once:
+pip install -e .[prep]
+
+# Convert a Natural Earth shapefile to candidate SVGs:
+python scripts/prep_candidates.py ne_10m_admin_0_countries.shp data/candidates \
+    --min-area-km2 0.1
+```
+
+Each country polygon is written as `<ISO_A3>__<index>.svg`. Countries with
+multiple landmasses (islands, exclaves) produce one file per landmass.
 
 ## Project layout
 
@@ -139,7 +156,7 @@ point `shape-compare` at it.
 src/shapematch/
   types.py         # frozen value objects: Shape, Descriptor, MatchResult
   config.py        # MatchParams, defaults, cache key
-  loader.py        # load_polygon(path) -> Shape  (the single input path)
+  loader.py        # load_polygon(path) -> Shape  (the single SVG input path)
   geometry.py      # mask/contour, PCA normalize, resample, aspect, mirror
   descriptors/     # efd, hu, shape_context + compute_descriptor
   matching.py      # pairwise_score over aspect/mirror variants

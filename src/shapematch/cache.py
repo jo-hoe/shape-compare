@@ -64,7 +64,7 @@ class DescriptorCache:
         cached = self.get(path, params)
         if cached is not None:
             return cached
-        descriptor = computer(loader(path), params)
+        descriptor = computer(loader(path, params.svg_samples), params)
         self.put(path, params, descriptor)
         return descriptor
 

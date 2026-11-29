@@ -20,6 +20,14 @@ CANVAS_PAD_FRAC: float = 0.05
 # Guard against degenerate input: a contour needs at least a triangle.
 MIN_CONTOUR_POINTS: int = 3
 
+# Points sampled along each SVG shape when flattening curves to a polygon ring.
+# Matching resamples the contour later, so this only needs to capture the shape
+# faithfully, not match any downstream point count.
+SVG_SAMPLES_PER_SHAPE: int = 400
+
+# Upper bound on an input SVG's raw size (defensive against huge/hostile files).
+MAX_SVG_BYTES: int = 5_000_000
+
 
 @dataclass(frozen=True)
 class MatchParams:
@@ -32,6 +40,7 @@ class MatchParams:
     harmonics: int = 20
     n_points: int = 128
     aspect_ratios: tuple[float, ...] = (0.8, 0.9, 1.0, 1.1, 1.25)
+    svg_samples: int = SVG_SAMPLES_PER_SHAPE
     allow_mirror: bool = False
     use_shape_context: bool = False
     sc_rotation_steps: int = 36
@@ -57,6 +66,7 @@ class MatchParams:
                 self.harmonics,
                 self.n_points,
                 self.aspect_ratios,
+                self.svg_samples,
                 self.sc_rotation_steps,
             )
         )

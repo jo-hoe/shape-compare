@@ -10,22 +10,35 @@ from __future__ import annotations
 
 import numpy as np
 
-# Percentiles for the robust min-max: clipping the extremes keeps a single
-# outlier candidate from compressing every other distance toward zero.
-_LOW_PCT = 5.0
+# Upper percentile for robust min-max: clips the worst outlier candidates so
+# one unusually bad shape can't compress the rest of the range.
 _HIGH_PCT = 95.0
+
+# How many candidates to clip at the low end (best-distance side).  A fixed
+# percentage like 5 % breaks for large candidate sets (5 % of 4000 = 200
+# candidates all forced to score 1.0).  Clipping a fixed *count* instead keeps
+# exactly ~2 candidates excluded regardless of set size.
+_LOW_CLIP_COUNT = 2
 
 
 def normalize_distances(distances: np.ndarray) -> np.ndarray:
     """Scale a distance array to ``[0, 1]`` via a robust (percentile) min-max.
 
+    The lower bound clips ``_LOW_CLIP_COUNT`` candidates (adaptive percentile)
+    so a single perfect self-match or near-duplicate never collapses the range
+    for the rest of the set.  The upper bound clips the top ``_HIGH_PCT``
+    percentile to prevent one unusually distant outlier from compressing
+    everything else.
+
     A degenerate array (all equal, or a single element) maps to all zeros, i.e.
     "no information to discriminate on", which is the neutral choice.
     """
     values = np.asarray(distances, dtype=np.float64)
-    if values.size < 2:
+    n = values.size
+    if n < 2:
         return np.zeros_like(values)
-    lo = float(np.percentile(values, _LOW_PCT))
+    low_pct = min(5.0, _LOW_CLIP_COUNT / n * 100.0)
+    lo = float(np.percentile(values, low_pct))
     hi = float(np.percentile(values, _HIGH_PCT))
     if hi <= lo:
         return np.zeros_like(values)

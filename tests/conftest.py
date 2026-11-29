@@ -6,7 +6,6 @@ fast, deterministic, and self-contained.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import numpy as np
@@ -65,9 +64,25 @@ def mirror(points: np.ndarray) -> np.ndarray:
     return out
 
 
-def write_polygon(path: Path, points: np.ndarray) -> Path:
-    """Write points to a one-polygon JSON file and return the path."""
-    path.write_text(json.dumps({"contour": np.asarray(points).tolist()}), encoding="utf-8")
+def _polygon_svg(rings: list[np.ndarray]) -> str:
+    """Render one or more point rings as an SVG with ``<polygon>`` elements."""
+    polys = []
+    for ring in rings:
+        pts = " ".join(f"{float(x)},{float(y)}" for x, y in np.asarray(ring))
+        polys.append(f'<polygon points="{pts}"/>')
+    body = "".join(polys)
+    return f'<svg xmlns="http://www.w3.org/2000/svg">{body}</svg>'
+
+
+def write_svg(path: Path, points: np.ndarray) -> Path:
+    """Write a single-shape SVG for ``points`` and return the path."""
+    path.write_text(_polygon_svg([np.asarray(points)]), encoding="utf-8")
+    return path
+
+
+def write_svg_multi(path: Path, rings: list[np.ndarray]) -> Path:
+    """Write a multi-shape SVG (merged into one silhouette) and return the path."""
+    path.write_text(_polygon_svg(rings), encoding="utf-8")
     return path
 
 
@@ -79,9 +94,9 @@ def shapes() -> dict[str, np.ndarray]:
 
 @pytest.fixture
 def candidate_dir(tmp_path: Path, shapes: dict[str, np.ndarray]) -> Path:
-    """A directory of candidate polygon JSON files, one per base shape."""
+    """A directory of candidate SVG files, one per base shape."""
     out = tmp_path / "candidates"
     out.mkdir()
     for name, pts in shapes.items():
-        write_polygon(out / f"{name}.json", pts)
+        write_svg(out / f"{name}.svg", pts)
     return out
