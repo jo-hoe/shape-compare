@@ -98,7 +98,10 @@ def prepare(config: OsmConfig) -> int:  # pragma: no cover
 
     config.out_dir.mkdir(parents=True, exist_ok=True)
     for index, row in frame.iterrows():
-        _write_candidate(config.out_dir, str(row["name"]), int(str(index)), row.geometry)
+        _write_candidate(
+            config.out_dir, str(row["name"]), int(str(index)),
+            float(row["lon"]), float(row["lat"]), row.geometry,
+        )
     return len(frame)
 
 
@@ -159,6 +162,7 @@ def _load_ne_countries(source: Path) -> GeoDataFrame:
 def _assign_names(frame: GeoDataFrame, ne: GeoDataFrame) -> GeoDataFrame:
     """Spatial join OSM polygons with NE countries; fall back to nearest country."""
     import geopandas as gpd
+    from pyproj import Transformer
 
     centroids = frame.copy()
     centroids["geometry"] = frame.geometry.centroid
@@ -186,7 +190,16 @@ def _assign_names(frame: GeoDataFrame, ne: GeoDataFrame) -> GeoDataFrame:
             within.loc[unmatched_mask, col] = nearest[col].values
 
     within["name"] = within.apply(_best_name, axis=1)
-    return within[["geometry", "area_km2", "npts", "name"]].copy()
+
+    # Add centroid lon/lat for use in filenames.
+    t = Transformer.from_crs(_EQUAL_AREA_CRS, "EPSG:4326", always_xy=True)
+    cx = frame.geometry.centroid.x
+    cy = frame.geometry.centroid.y
+    lons, lats = t.transform(cx.values, cy.values)
+    within["lon"] = lons
+    within["lat"] = lats
+
+    return within[["geometry", "area_km2", "npts", "name", "lon", "lat"]].copy()
 
 
 def _best_name(row: object) -> str:
@@ -207,12 +220,20 @@ def _best_name(row: object) -> str:
     return "Island"
 
 
-def _write_candidate(out_dir: Path, name: str, index: int, geometry: object) -> None:
-    """Write one ``<polygon>`` SVG for the exterior ring."""
+def _write_candidate(
+    out_dir: Path, name: str, index: int, lon: float, lat: float, geometry: object
+) -> None:
+    """Write one ``<polygon>`` SVG for the exterior ring.
+
+    Filename format: ``<Country>__<lon><EW>_<lat><NS>__<index>.svg``
+    e.g. ``Indonesia__116.87E_8.50S__23070.svg``
+    """
     coords = list(getattr(getattr(geometry, "exterior", None), "coords", []))
     if len(coords) < 3:
         return
-    path = out_dir / f"{name}__{index:05d}.svg"
+    lon_str = f"{abs(lon):.2f}{'E' if lon >= 0 else 'W'}"
+    lat_str = f"{abs(lat):.2f}{'N' if lat >= 0 else 'S'}"
+    path = out_dir / f"{name}__{lon_str}_{lat_str}__{index:05d}.svg"
     pts = " ".join(f"{float(x)},{float(y)}" for x, y in coords)
     svg = f'<svg xmlns="http://www.w3.org/2000/svg"><polygon points="{pts}"/></svg>'
     path.write_text(svg, encoding="utf-8")
