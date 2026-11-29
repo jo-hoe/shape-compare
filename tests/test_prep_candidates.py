@@ -127,21 +127,32 @@ def test_sanitise_name_empty_fallback() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_country_name_prefers_name_field() -> None:
+def test_country_name_prefers_admin_field() -> None:
     row = SimpleNamespace(
-        NAME="Germany", ADMIN="Germany", ISO_A3="DEU", ADM0_A3="DEU", SOV_A3="DEU"
+        ADMIN="Germany", BRK_NAME="Germany", NAME_SORT="Germany",
+        NAME="Germany", NAME_LONG="Germany", ISO_A3="DEU", ADM0_A3="DEU", SOV_A3="DEU"
     )
     assert _country_name(row) == "Germany"
 
 
-def test_country_name_falls_back_to_admin() -> None:
-    row = SimpleNamespace(NAME="-99", ADMIN="Germany", NAME_LONG="-99", BRK_NAME="-99",
+def test_country_name_falls_back_to_name() -> None:
+    row = SimpleNamespace(ADMIN="-99", BRK_NAME="-99", NAME_SORT="-99",
+                          NAME="Germany", NAME_LONG="-99",
                           ISO_A3="DEU", ADM0_A3="DEU", SOV_A3="DEU")
     assert _country_name(row) == "Germany"
 
 
+def test_country_name_skips_mojibake() -> None:
+    # ADMIN has mojibake; BRK_NAME is clean ASCII
+    row = SimpleNamespace(ADMIN="S\xc3o Tom\xe9", BRK_NAME="Sao Tome", NAME_SORT="Sao Tome",
+                          NAME="S\xc3o Tom\xe9", NAME_LONG="S\xc3o Tom\xe9",
+                          ISO_A3="STP", ADM0_A3="-99", SOV_A3="-99")
+    assert _country_name(row) == "Sao_Tome"
+
+
 def test_country_name_falls_back_to_iso() -> None:
-    row = SimpleNamespace(NAME="-99", ADMIN="-99", NAME_LONG="-99", BRK_NAME="-99",
+    row = SimpleNamespace(ADMIN="-99", BRK_NAME="-99", NAME_SORT="-99",
+                          NAME="-99", NAME_LONG="-99",
                           ISO_A3="DEU", ADM0_A3="-99", SOV_A3="-99")
     assert _country_name(row) == "DEU"
 

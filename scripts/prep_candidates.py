@@ -88,10 +88,15 @@ class _Landmass:
 
 
 def _load_equal_area(source: Path) -> GeoDataFrame:  # pragma: no cover
-    """Load the source vector file reprojected to an equal-area CRS."""
+    """Load the source vector file reprojected to an equal-area CRS.
+
+    Natural Earth shapefiles ship with a ``.cpg`` that claims UTF-8 but the
+    data is Windows-1252 encoded. Passing ``encoding="cp1252"`` ensures that
+    accented characters (e.g. ``Å`` in Åland) are decoded correctly.
+    """
     import geopandas as gpd
 
-    frame = gpd.read_file(source)
+    frame = gpd.read_file(source, encoding="cp1252")
     return frame.to_crs(_EQUAL_AREA_CRS)
 
 
@@ -128,11 +133,21 @@ def _area_km2(geometry: BaseGeometry) -> float:
 
 
 def _country_name(row: object) -> str:
-    """Best-effort country name for the filename, falling back to ISO code or ``Unknown``."""
-    for field in ("NAME", "ADMIN", "NAME_LONG", "BRK_NAME"):
+    """Best-effort ASCII-safe country name for the filename.
+
+    Tries name fields in preference order, skipping any that contain
+    non-ASCII characters (which can be mojibake from mis-detected encoding)
+    or the Unicode replacement character.  Falls back to the ISO A3 code.
+    """
+    for field in ("ADMIN", "BRK_NAME", "NAME_SORT", "NAME", "NAME_LONG"):
         value = getattr(row, field, None)
-        if isinstance(value, str) and value and value not in ("-99", "nan"):
-            return _sanitise_name(value)
+        if not isinstance(value, str) or not value or value in ("-99", "nan"):
+            continue
+        if "�" in value:
+            continue
+        if any(ord(c) > 127 for c in value):
+            continue
+        return _sanitise_name(value)
     # Fall back to ISO code
     for field in ("ISO_A3", "ADM0_A3", "SOV_A3"):
         value = getattr(row, field, None)
@@ -145,7 +160,10 @@ def _sanitise_name(name: str) -> str:
     """Replace characters unsafe in filenames with underscores."""
     import re
 
-    return re.sub(r"[^\w\-]", "_", name).strip("_") or "Unknown"
+    # Also replace the Unicode replacement character (U+FFFD) which indicates
+    # mojibake from a mis-detected source encoding.
+    cleaned = name.replace("�", "_")
+    return re.sub(r"[^\w\-]", "_", cleaned).strip("_") or "Unknown"
 
 
 def _write_candidate(out_dir: Path, name: str, index: int, ring: list[list[float]]) -> None:
