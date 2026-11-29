@@ -157,17 +157,36 @@ def _load_ne_countries(source: Path) -> GeoDataFrame:
 
 
 def _assign_names(frame: GeoDataFrame, ne: GeoDataFrame) -> GeoDataFrame:
-    """Spatial join OSM polygons with NE countries; fall back to 'Island_NNN'."""
+    """Spatial join OSM polygons with NE countries; fall back to nearest country."""
     import geopandas as gpd
 
     centroids = frame.copy()
     centroids["geometry"] = frame.geometry.centroid
-    joined = gpd.sjoin(centroids, ne[["ADMIN", "BRK_NAME", "ISO_A3", "geometry"]],
+
+    # First pass: exact within-country match
+    within = gpd.sjoin(centroids, ne[["ADMIN", "BRK_NAME", "ISO_A3", "geometry"]],
                        how="left", predicate="within")
-    # Restore original polygon geometry
-    joined["geometry"] = frame.geometry.values
-    joined["name"] = joined.apply(_best_name, axis=1)
-    return joined[["geometry", "area_km2", "npts", "name"]].copy()
+    within["geometry"] = frame.geometry.values
+
+    # Second pass: nearest-country for unmatched (ocean islands, etc.)
+    unmatched_mask = within["ADMIN"].isna()
+    if unmatched_mask.any():
+        unmatched_centroids = centroids[unmatched_mask].copy()
+        nearest = gpd.sjoin_nearest(
+            unmatched_centroids,
+            ne[["ADMIN", "BRK_NAME", "ISO_A3", "geometry"]],
+            how="left",
+        ).drop_duplicates(subset=unmatched_centroids.index.name or None, keep="first")
+        # Align index before filling
+        nearest = nearest.loc[~nearest.index.duplicated(keep="first")]
+        nearest = nearest.reindex(unmatched_centroids.index)
+        nearest["geometry"] = frame.geometry[unmatched_mask].values
+        # Fill in the missing names
+        for col in ("ADMIN", "BRK_NAME", "ISO_A3"):
+            within.loc[unmatched_mask, col] = nearest[col].values
+
+    within["name"] = within.apply(_best_name, axis=1)
+    return within[["geometry", "area_km2", "npts", "name"]].copy()
 
 
 def _best_name(row: object) -> str:
