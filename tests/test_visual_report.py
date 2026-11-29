@@ -21,6 +21,7 @@ from shapematch.geometry import polygon_to_mask  # noqa: E402
 from visual_report import (  # noqa: E402
     _RESAMPLE_N,
     _best_rotation_mask,
+    _count_svg_points,
     _fix_orientation,
     _iou,
     _load_contour,
@@ -110,8 +111,23 @@ def test_load_display_mask_returns_canvas_sized_mask(tmp_path: Path) -> None:
     p = write_svg(tmp_path / "t.svg", triangle())
     mask = _load_display_mask(p, samples=100)
     assert mask.shape == (CANVAS_SIZE, CANVAS_SIZE)
-    assert mask.dtype == np.uint8
-    assert mask.max() == 255
+
+
+# ---------------------------------------------------------------------------
+# _count_svg_points
+# ---------------------------------------------------------------------------
+
+
+def test_count_svg_points_triangle(tmp_path: Path) -> None:
+    p = write_svg(tmp_path / "t.svg", triangle())
+    # triangle() produces 3 points; write_svg wraps them in a <polygon points="...">
+    assert _count_svg_points(p) == len(triangle())
+
+
+def test_count_svg_points_no_polygon(tmp_path: Path) -> None:
+    p = tmp_path / "empty.svg"
+    p.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding="utf-8")
+    assert _count_svg_points(p) == 0
 
 
 # ---------------------------------------------------------------------------

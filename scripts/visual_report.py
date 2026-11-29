@@ -70,6 +70,15 @@ def _load_results(json_path: Path) -> list[dict]:  # type: ignore[type-arg]
     return list(json.loads(json_path.read_text(encoding="utf-8")))  # type: ignore[arg-type]
 
 
+def _count_svg_points(path: Path) -> int:
+    """Count the number of coordinate pairs in the first SVG polygon/polyline."""
+    import re
+
+    text = path.read_text(encoding="utf-8", errors="replace")
+    m = re.search(r'points="([^"]+)"', text)
+    return len(m.group(1).strip().split()) if m else 0
+
+
 def _resolve_candidate(name: str, candidates_dir: Path) -> Path:
     """Return the absolute path for a candidate name from the JSON."""
     p = Path(name)
@@ -187,7 +196,7 @@ def _mask_to_png_b64(mask: np.ndarray, colour: tuple[int, int, int]) -> str:
 
 
 def _candidate_card(
-    rank: int, name: str, iou: float, png_b64: str
+    rank: int, name: str, iou: float, pts: int, png_b64: str
 ) -> str:
     return (
         f"<div class='card'>"
@@ -196,6 +205,7 @@ def _candidate_card(
         f"<div class='label'>{name}</div>"
         f"<div class='score'>#{rank}</div>"
         f"<div class='iou'>IoU {iou:.3f}</div>"
+        f"<div class='pts'>{pts} pts</div>"
         f"</div>"
     )
 
@@ -289,6 +299,11 @@ def _build_html(t_card: str, candidate_cards: list[str]) -> str:
   .card.target .score {{
     color: #e94560;
   }}
+  .pts {{
+    font-size: 11px;
+    color: #888;
+    margin-top: 2px;
+  }}
 </style>
 </head>
 <body>
@@ -337,7 +352,7 @@ def run(
 
     # For each candidate: fit to same canvas scale, sweep rotations to maximise
     # IoU against the target mask, then render the 4-colour overlap.
-    entries: list[tuple[float, str, str]] = []  # (iou, name, png_b64)
+    entries: list[tuple[float, str, int, str]] = []  # (iou, name, pts, png_b64)
     for entry in results:
         name: str = entry["candidate"]
         try:
@@ -348,7 +363,7 @@ def run(
         cand_contour = _load_contour(cand_path, samples)
         cand_mask = _best_rotation_mask(target_mask, cand_contour)
         png_b64 = _overlap_png_b64(target_mask, cand_mask)
-        entries.append((_iou(target_mask, cand_mask), name, png_b64))
+        entries.append((_iou(target_mask, cand_mask), name, _count_svg_points(cand_path), png_b64))
 
     if not entries:
         print("error: no candidates could be loaded", file=sys.stderr)
@@ -356,8 +371,8 @@ def run(
 
     entries.sort(key=lambda e: e[0], reverse=True)
     cards = [
-        _candidate_card(rank, name, iou, png_b64)
-        for rank, (iou, name, png_b64) in enumerate(entries, 1)
+        _candidate_card(rank, name, iou, pts, png_b64)
+        for rank, (iou, name, pts, png_b64) in enumerate(entries, 1)
     ]
 
     out.write_text(_build_html(t_card, cards), encoding="utf-8")
