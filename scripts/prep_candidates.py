@@ -48,6 +48,7 @@ class PrepConfig:
     source: Path
     out_dir: Path
     min_area_km2: float
+    min_points: int
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -57,6 +58,7 @@ def main(argv: list[str] | None = None) -> int:
         source=Path(args.source),
         out_dir=Path(args.out_dir),
         min_area_km2=args.min_area_km2,
+        min_points=args.min_points,
     )
     if not config.source.is_file():
         print(f"error: source not found: {config.source}", file=sys.stderr)
@@ -71,7 +73,7 @@ def prepare(config: PrepConfig) -> int:
     frame = _load_equal_area(config.source)
     config.out_dir.mkdir(parents=True, exist_ok=True)
     written = 0
-    for index, row in enumerate(_iter_landmasses(frame, config.min_area_km2)):
+    for index, row in enumerate(_iter_landmasses(frame, config.min_area_km2, config.min_points)):
         _write_candidate(config.out_dir, row.name, index, row.ring)
         written += 1
     return written
@@ -93,15 +95,22 @@ def _load_equal_area(source: Path) -> GeoDataFrame:  # pragma: no cover
     return frame.to_crs(_EQUAL_AREA_CRS)
 
 
-def _iter_landmasses(frame: GeoDataFrame, min_area_km2: float) -> list[_Landmass]:
-    """Explode multipart geometries and keep rings above the area floor."""
+def _iter_landmasses(
+    frame: GeoDataFrame, min_area_km2: float, min_points: int
+) -> list[_Landmass]:
+    """Explode multipart geometries and keep rings above the area and point floors."""
     exploded = frame.explode(index_parts=False, ignore_index=True)
     landmasses: list[_Landmass] = []
     for _, row in exploded.iterrows():
         ring = _exterior_ring(row.geometry)
-        if ring is None or _area_km2(row.geometry) < min_area_km2:
+        if ring is None:
+            continue
+        if _area_km2(row.geometry) < min_area_km2:
+            continue
+        if len(ring) < min_points:
             continue
         landmasses.append(_Landmass(name=_country_name(row), ring=ring))
+    return landmasses
     return landmasses
 
 
@@ -160,6 +169,12 @@ def _build_parser() -> argparse.ArgumentParser:
         type=float,
         default=500.0,
         help="drop landmasses smaller than this in km² (default: 500)",
+    )
+    p.add_argument(
+        "--min-points",
+        type=int,
+        default=10,
+        help="drop polygons with fewer exterior ring points than this (default: 10)",
     )
     return p
 

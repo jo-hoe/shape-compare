@@ -189,7 +189,7 @@ def test_iter_landmasses_filters_by_area() -> None:
         {"geometry": large, "NAME": "Large", "ADMIN": "-99", "NAME_LONG": "-99",
          "BRK_NAME": "-99", "ISO_A3": "LRG", "ADM0_A3": "-99", "SOV_A3": "-99"},
     ])
-    result = _iter_landmasses(frame, min_area_km2=1.0)
+    result = _iter_landmasses(frame, min_area_km2=1.0, min_points=3)
     names = [lm.name for lm in result]
     assert "Large" in names
     assert "Small" not in names
@@ -202,8 +202,28 @@ def test_iter_landmasses_name_assigned() -> None:
         {"geometry": poly, "NAME": "Norway", "ADMIN": "-99", "NAME_LONG": "-99",
          "BRK_NAME": "-99", "ISO_A3": "NOR", "ADM0_A3": "-99", "SOV_A3": "-99"},
     ])
-    result = _iter_landmasses(frame, min_area_km2=0.0)
+    result = _iter_landmasses(frame, min_area_km2=0.0, min_points=3)
     assert result[0].name == "Norway"
+
+
+def test_iter_landmasses_filters_by_min_points() -> None:
+    pytest.importorskip("geopandas")
+    # Triangle = 4 coords (3 unique + closing), pentagon = 6 coords
+    triangle = _make_polygon([(0, 0), (10000, 0), (5000, 10000), (0, 0)])
+    pentagon = _make_polygon([
+        (0, 0), (10000, 0), (12000, 8000), (5000, 14000), (-2000, 8000), (0, 0)
+    ])
+    frame = _make_frame([
+        {"geometry": triangle, "NAME": "Tri", "ADMIN": "-99", "NAME_LONG": "-99",
+         "BRK_NAME": "-99", "ISO_A3": "TRI", "ADM0_A3": "-99", "SOV_A3": "-99"},
+        {"geometry": pentagon, "NAME": "Pent", "ADMIN": "-99", "NAME_LONG": "-99",
+         "BRK_NAME": "-99", "ISO_A3": "PNT", "ADM0_A3": "-99", "SOV_A3": "-99"},
+    ])
+    # min_points=5 should drop triangle (4 coords) but keep pentagon (6 coords)
+    result = _iter_landmasses(frame, min_area_km2=0.0, min_points=5)
+    names = [lm.name for lm in result]
+    assert "Pent" in names
+    assert "Tri" not in names
 
 
 # ---------------------------------------------------------------------------
@@ -219,7 +239,10 @@ def _patched_prepare(tmp_path: Path, min_area_km2: float = 0.0) -> int:
         {"geometry": poly, "NAME": "Test", "ADMIN": "-99", "NAME_LONG": "-99",
          "BRK_NAME": "-99", "ISO_A3": "TST", "ADM0_A3": "-99", "SOV_A3": "-99"},
     ])
-    config = PrepConfig(source=Path("fake.shp"), out_dir=tmp_path, min_area_km2=min_area_km2)
+    config = PrepConfig(
+        source=Path("fake.shp"), out_dir=tmp_path,
+        min_area_km2=min_area_km2, min_points=3,
+    )
     with patch("prep_candidates._load_equal_area", return_value=frame):
         return prepare(config)
 
@@ -246,7 +269,7 @@ def test_prepare_creates_out_dir(tmp_path: Path) -> None:
          "BRK_NAME": "-99", "ISO_A3": "TST", "ADM0_A3": "-99", "SOV_A3": "-99"},
     ])
     new_dir = tmp_path / "new" / "nested"
-    config = PrepConfig(source=Path("fake.shp"), out_dir=new_dir, min_area_km2=0.0)
+    config = PrepConfig(source=Path("fake.shp"), out_dir=new_dir, min_area_km2=0.0, min_points=3)
     with patch("prep_candidates._load_equal_area", return_value=frame):
         prepare(config)
     assert new_dir.is_dir()
@@ -273,7 +296,7 @@ def test_main_success(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
          "BRK_NAME": "-99", "ISO_A3": "TST", "ADM0_A3": "-99", "SOV_A3": "-99"},
     ])
     with patch("prep_candidates._load_equal_area", return_value=frame):
-        code = main([str(source), str(out), "--min-area-km2", "0"])
+        code = main([str(source), str(out), "--min-area-km2", "0", "--min-points", "3"])
     assert code == 0
     captured = capsys.readouterr()
     assert "wrote 1" in captured.out
