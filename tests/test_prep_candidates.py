@@ -65,7 +65,6 @@ def _make_frame(rows: list[dict]) -> object:  # type: ignore[return]
 
 
 def test_exterior_ring_returns_coords() -> None:
-    pytest.importorskip("shapely")
     poly = _make_polygon([(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)])
     ring = _exterior_ring(poly)
     assert ring is not None
@@ -78,7 +77,6 @@ def test_exterior_ring_none_for_none() -> None:
 
 
 def test_exterior_ring_none_for_non_polygon() -> None:
-    pytest.importorskip("shapely")
     from shapely.geometry import LineString
 
     assert _exterior_ring(LineString([(0, 0), (1, 1)])) is None
@@ -97,7 +95,6 @@ def test_exterior_ring_none_for_degenerate() -> None:
 
 
 def test_area_km2_square_metre() -> None:
-    pytest.importorskip("shapely")
     # 1000 m × 1000 m square = 1 km²
     poly = _make_polygon([(0, 0), (1000, 0), (1000, 1000), (0, 1000), (0, 0)])
     assert abs(_area_km2(poly) - 1.0) < 1e-6
