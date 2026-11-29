@@ -167,10 +167,21 @@ def _sanitise_name(name: str) -> str:
 
 
 def _write_candidate(out_dir: Path, name: str, index: int, ring: list[list[float]]) -> None:
-    """Write one ``<polygon>`` SVG file for the ring."""
+    """Write one ``<polygon>`` SVG file for the ring with viewBox for direct viewing."""
     path = out_dir / f"{name}__{index:04d}.svg"
+    xs = [float(x) for x, y in ring]
+    ys = [float(y) for x, y in ring]
+    minx, maxx = min(xs), max(xs)
+    miny, maxy = min(ys), max(ys)
+    pad = max(maxx - minx, maxy - miny) * 0.05 or 1.0
+    vb = f"{minx - pad} {miny - pad} {maxx - minx + 2 * pad} {maxy - miny + 2 * pad}"
     pts = " ".join(f"{float(x)},{float(y)}" for x, y in ring)
-    svg = f'<svg xmlns="http://www.w3.org/2000/svg"><polygon points="{pts}"/></svg>'
+    sw = (maxx - minx) * 0.002
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}">'
+        f'<polygon points="{pts}" fill="#2d6a4f" stroke="#1b4332" stroke-width="{sw}"/>'
+        f"</svg>"
+    )
     path.write_text(svg, encoding="utf-8")
 
 

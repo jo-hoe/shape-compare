@@ -223,7 +223,7 @@ def _best_name(row: object) -> str:
 def _write_candidate(
     out_dir: Path, name: str, index: int, lon: float, lat: float, geometry: object
 ) -> None:
-    """Write one ``<polygon>`` SVG for the exterior ring.
+    """Write one ``<polygon>`` SVG for the exterior ring with viewBox for direct viewing.
 
     Filename format: ``<Country>__<lon><EW>_<lat><NS>__<index>.svg``
     e.g. ``Indonesia__116.87E_8.50S__23070.svg``
@@ -231,11 +231,31 @@ def _write_candidate(
     coords = list(getattr(getattr(geometry, "exterior", None), "coords", []))
     if len(coords) < 3:
         return
+    xs = [float(x) for x, y in coords]
+    ys = [float(y) for x, y in coords]
+
+    # Reproject to lon/lat degrees (EPSG:4326) so shapes look correct visually
+    # (matching what you see on Google Maps) and open properly in vector editors.
+    # The shape matcher normalises scale/rotation, so lon/lat is fine for matching.
+    from pyproj import Transformer
+
+    t = Transformer.from_crs(_EQUAL_AREA_CRS, "EPSG:4326", always_xy=True)
+    lons, lats = t.transform(xs, ys)
+
+    minx, maxx = min(lons), max(lons)
+    miny, maxy = min(lats), max(lats)
+    pad = max(maxx - minx, maxy - miny) * 0.05 or 0.001
+    vb = f"{minx - pad} {miny - pad} {maxx - minx + 2 * pad} {maxy - miny + 2 * pad}"
+    pts_geo = " ".join(f"{lons[i]},{lats[i]}" for i in range(len(lons)))
     lon_str = f"{abs(lon):.2f}{'E' if lon >= 0 else 'W'}"
     lat_str = f"{abs(lat):.2f}{'N' if lat >= 0 else 'S'}"
     path = out_dir / f"{name}__{lon_str}_{lat_str}__{index:05d}.svg"
-    pts = " ".join(f"{float(x)},{float(y)}" for x, y in coords)
-    svg = f'<svg xmlns="http://www.w3.org/2000/svg"><polygon points="{pts}"/></svg>'
+    sw = (maxx - minx) * 0.002
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}">'
+        f'<polygon points="{pts_geo}" fill="#2d6a4f" stroke="#1b4332" stroke-width="{sw}"/>'
+        f"</svg>"
+    )
     path.write_text(svg, encoding="utf-8")
 
 
